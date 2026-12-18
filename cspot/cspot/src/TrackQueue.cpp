@@ -51,21 +51,28 @@ static bool restrictionTargetsPremium(const Restriction& restriction) {
 
 bool doRestrictionsApply(Restriction* restrictions, int count,
                          const char* country) {
+  // A track can carry one "allowed" list per region group, so the lists add up:
+  // the track is available when any of them contains the country.
+  bool hasAllowedList = false;
+  bool allowedInCountry = false;
   for (int x = 0; x < count; x++) {
     if (!restrictionTargetsPremium(restrictions[x])) {
       continue;
     }
 
     if (restrictions[x].countries_allowed != nullptr) {
-      return !countryListContains(restrictions[x].countries_allowed, country);
+      hasAllowedList = true;
+      allowedInCountry |=
+          countryListContains(restrictions[x].countries_allowed, country);
     }
 
-    if (restrictions[x].countries_forbidden != nullptr) {
-      return countryListContains(restrictions[x].countries_forbidden, country);
+    if (restrictions[x].countries_forbidden != nullptr &&
+        countryListContains(restrictions[x].countries_forbidden, country)) {
+      return true;
     }
   }
 
-  return false;
+  return hasAllowedList && !allowedInCountry;
 }
 
 bool canPlayTrack(Track& trackInfo, int altIndex, const char* country) {
@@ -211,11 +218,17 @@ void QueuedTrack::stepParseMetadata(Track* pbTrack, Episode* pbEpisode) {
     } else {
       CSPOT_LOG(info, "No playable version (country %s)",
                 ctx->config.countryCode.c_str());
-      for (int x = 0; x < pbTrack->restriction_count && x < 8; x++) {
+      CSPOT_LOG(info, "Alternatives: %d, files: %d",
+                (int)pbTrack->alternative_count, (int)pbTrack->file_count);
+      for (int x = 0; x < pbTrack->restriction_count; x++) {
         auto& r = pbTrack->restriction[x];
-        CSPOT_LOG(info, "Restriction %d: catalogues=%d allowed=%s forbidden=%s",
-                  x, (int)r.catalogue_str_count,
-                  r.countries_allowed ? r.countries_allowed : "-",
+        std::string cats;
+        for (int c = 0; c < r.catalogue_str_count; c++) {
+          cats += r.catalogue_str[c] ? r.catalogue_str[c] : "?";
+          cats += ",";
+        }
+        CSPOT_LOG(info, "Restriction %d: cat=%s allowed=%s forbidden=%s", x,
+                  cats.c_str(), r.countries_allowed ? r.countries_allowed : "-",
                   r.countries_forbidden ? r.countries_forbidden : "-");
       }
     }
