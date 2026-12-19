@@ -1,0 +1,31 @@
+name: Compilar Spotify ESP
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configuracao (pinos do MAX98357A)
+        run: |
+          cat > sdkconfig.local <<'CFG'
+          CONFIG_SPOTIFY_I2S_BCLK=5
+          CONFIG_SPOTIFY_I2S_LRCLK=6
+          CONFIG_SPOTIFY_I2S_DOUT=7
+          CONFIG_SPOTIFY_DEVICE_NAME="Smart Audio"
+          CFG
+      - name: Compilar
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5
+          target: esp32s3
+          command: >-
+            pip install protobuf grpcio-tools "setuptools<81" &&
+            idf.py -B build-devkit -D SDKCONFIG=sdkconfig.devkit
+            -D "SDKCONFIG_DEFAULTS=sdkconfig.defaults;boards/devkit-n16r8.defaults;sdkconfig.local"
+            build &&
+            idf.py -B build-devkit merge-bin -o spotify_completo.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spotify-esp
+          path: build-devkit/spotify_completo.bin
